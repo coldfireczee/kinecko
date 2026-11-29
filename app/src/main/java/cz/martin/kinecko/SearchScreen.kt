@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,6 +111,7 @@ fun SearchScreen(
     client: PrehrajClient,
     prefs: Prefs,
     onOpen: (Video) -> Unit,
+    onWatch: () -> Unit,
     onRelogin: () -> Unit,
 ) {
     val vm: SearchViewModel = viewModel()
@@ -132,6 +134,7 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Kinečko", fontSize = 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            IconButton(onClick = onWatch) { Icon(Icons.Default.Notifications, "Hlídáček") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -153,7 +156,7 @@ fun SearchScreen(
             shape = RoundedCornerShape(16.dp),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = SurfaceHi,
-                unfocusedContainerColor = Surface,
+                unfocusedContainerColor = CardBg,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
             ),
