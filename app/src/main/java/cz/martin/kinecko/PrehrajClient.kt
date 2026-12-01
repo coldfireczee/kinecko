@@ -17,12 +17,26 @@ import java.util.concurrent.TimeUnit
 
 const val BASE_URL = "https://prehraj.to"
 
+/** Odkud položka pochází. */
+enum class Source(val label: String) {
+    PREHRAJ("Prehraj.to"),
+    BOMBUJ("Bombuj"),
+}
+
+/** Druh položky: soubor (prehraj.to), film nebo seriál (bombuj). */
+enum class Kind { FILE, FILM, SERIAL }
+
 data class Video(
     val title: String,
     val url: String,
     val thumb: String?,
     val duration: String?,
     val size: String?,
+    val source: Source = Source.PREHRAJ,
+    val kind: Kind = Kind.FILE,
+    val year: String? = null,
+    /** např. „CZ 65%“ u bombuje */
+    val badge: String? = null,
 )
 
 /** Sdílí cookies s WebView → přihlášení z WebView platí i pro OkHttp. */

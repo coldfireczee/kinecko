@@ -27,14 +27,15 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun LoginScreen(onDone: () -> Unit) {
+fun LoginScreen(source: Source = Source.PREHRAJ, onDone: () -> Unit) {
+    val startUrl = if (source == Source.BOMBUJ) "$BOMBUJ_MOVIES/uvod.php" else BASE_URL
     Column(Modifier.fillMaxSize().background(Bg)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp, 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Přihlas se", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Přihlas se na ${source.label}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("Pak klepni na Hotovo. Stačí jednou.", fontSize = 13.sp, color = TextDim)
             }
             Button(onClick = {
@@ -51,7 +52,7 @@ fun LoginScreen(onDone: () -> Unit) {
                     settings.domStorageEnabled = true
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = WebViewClient()
-                    loadUrl(BASE_URL)
+                    loadUrl(startUrl)
                 }
             },
         )
