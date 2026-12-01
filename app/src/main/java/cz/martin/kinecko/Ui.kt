@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
@@ -78,11 +79,11 @@ fun rememberWideLayout(): Boolean {
  * a lehce se zvětší. Na telefonu se chová jako běžný clickable.
  */
 fun Modifier.focusCard(shape: Shape, scaleOnFocus: Float = 1.06f, onClick: () -> Unit): Modifier =
-    androidx.compose.ui.composed {
+    composed {
         val source = remember { MutableInteractionSource() }
         val focused by source.collectIsFocusedAsState()
         val scale by animateFloatAsState(if (focused) scaleOnFocus else 1f, label = "focusScale")
-        this
+        Modifier
             .scale(scale)
             .clip(shape)
             .border(BorderStroke(if (focused) 3.dp else 0.dp, if (focused) Accent else Color.Transparent), shape)
