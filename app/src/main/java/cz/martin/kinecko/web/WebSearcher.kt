@@ -114,6 +114,34 @@ class WebSearcher(activity: Activity) {
         last
     }
 
+    /**
+     * Načte stránku a vrátí odkazy (href + text), které odpovídají [hrefPattern] (JS regex).
+     * Čeká, až je stránka dotáhne JavaScriptem, a vrátí, jakmile se seznam ustálí.
+     */
+    suspend fun collectLinks(url: String, hrefPattern: String, timeoutMs: Long = 10000): List<Pair<String, String>> =
+        withTimeout(timeoutMs + 15000) {
+            ensureLoaded(url)
+            val js = """
+                (function(){
+                  var re = new RegExp(${org.json.JSONObject.quote(hrefPattern)}, 'i'), out = [];
+                  document.querySelectorAll('a[href]').forEach(function(a){
+                    if (re.test(a.href)) out.push(a.href + '\t' + (a.textContent || '').replace(/\s+/g, ' ').trim());
+                  });
+                  return out.join('\n');
+                })();
+            """.trimIndent()
+            var last = ""
+            var stable = 0
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                val res = evaluate(js)
+                if (res.isNotEmpty() && res == last) { if (++stable >= 2) break } else stable = 0
+                last = res
+                delay(500)
+            }
+            last.lines().filter { it.isNotBlank() }.map { it.substringBefore('\t') to it.substringAfter('\t', "") }
+        }
+
     private suspend fun ensureLoaded(homeUrl: String) {
         if (loadedUrl == homeUrl && pageReady) return
         suspendCancellableCoroutine { cont ->

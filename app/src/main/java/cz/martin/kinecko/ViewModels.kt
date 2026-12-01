@@ -22,6 +22,8 @@ class Repo(
     val prefs: Prefs,
     private val searcherProvider: () -> WebSearcher,
 ) {
+    fun searcher(): WebSearcher = searcherProvider()
+
     /**
      * Hledání na bombuji přes jeho vlastní vyhledávací pole (skryté WebView).
      * Nejdřív filmy na www, pak seriály na serialy.bombuj.si. Volat z hlavního vlákna.
@@ -47,6 +49,12 @@ class Repo(
         if (out.isEmpty() && lastError != null) throw lastError
         return out.values.toList()
     }
+}
+
+/** Epizody seriálu – stránka je dotahuje JavaScriptem, proto přes skryté WebView. */
+suspend fun Repo.loadEpisodes(seriesUrl: String): List<Episode> {
+    val links = searcher().collectLinks(seriesUrl.substringBefore('#'), BombujClient.EPISODE_JS_PATTERN)
+    return bombuj.parseEpisodes(links, seriesUrl)
 }
 
 // ============================ DOMŮ ============================
@@ -196,11 +204,20 @@ class DetailViewModel : ViewModel() {
     var detail by mutableStateOf<BombujDetail?>(null)
     var detailError by mutableStateOf<String?>(null)
 
-    /** Stejný titul na prehraj.to – alternativní zdroj. */
+    /** Stejný titul (u seriálu konkrétní epizoda) na prehraj.to – alternativní zdroj. */
     val alternatives = mutableStateListOf<Video>()
     var altLoading by mutableStateOf(false)
     var altSearched by mutableStateOf(false)
+    var altQuery by mutableStateOf("")
+
+    // seriály
+    val episodes = mutableStateListOf<Episode>()
+    var episodesLoading by mutableStateOf(false)
+    var episodesTried by mutableStateOf(false)
+    var season by mutableStateOf(1)
+
     private var url: String? = null
+    private var altJob: Job? = null
 
     fun load(repo: Repo, video: Video) {
         if (url == video.url) return
@@ -214,16 +231,42 @@ class DetailViewModel : ViewModel() {
                 detailError = e.message
             }
         }
-        findAlternatives(repo, video.title, video.year)
+        if (video.kind == Kind.SERIAL) {
+            loadEpisodes(repo, video)
+            // u seriálu zatím hledáme celý název, konkrétní díl až po výběru epizody
+            searchAlternatives(repo, video.title)
+        } else {
+            searchAlternatives(repo, listOfNotNull(video.title, video.year).joinToString(" "), fallback = video.title)
+        }
     }
 
-    private fun findAlternatives(repo: Repo, title: String, year: String?) {
-        altLoading = true
+    private fun loadEpisodes(repo: Repo, video: Video) {
+        episodesLoading = true
         viewModelScope.launch {
             try {
-                val q = listOfNotNull(title, year).joinToString(" ")
-                var res = repo.prehraj.search(q)
-                if (res.isEmpty() && year != null) res = repo.prehraj.search(title)
+                val eps = repo.loadEpisodes(video.url)
+                episodes.clear(); episodes.addAll(eps)
+                eps.firstOrNull()?.let { season = it.season }
+            } catch (e: CancellationException) {
+                if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            } catch (e: Exception) {
+                Log.w("DetailVM", "Epizody se nepodařilo načíst", e)
+            } finally {
+                episodesLoading = false; episodesTried = true
+            }
+        }
+    }
+
+    /** Hledání na prehraj.to; [fallback] se zkusí, když první dotaz nic nenajde. */
+    fun searchAlternatives(repo: Repo, query: String, fallback: String? = null) {
+        altJob?.cancel()
+        altQuery = query
+        altLoading = true
+        alternatives.clear()
+        altJob = viewModelScope.launch {
+            try {
+                var res = repo.prehraj.search(query)
+                if (res.isEmpty() && fallback != null && fallback != query) res = repo.prehraj.search(fallback)
                 alternatives.clear()
                 alternatives.addAll(res.take(30))
             } catch (e: CancellationException) {

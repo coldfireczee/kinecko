@@ -144,10 +144,17 @@ fun App(repo: Repo, pendingOpen: Pair<String, String>?, onPendingHandled: () -> 
     val nav = rememberNavController()
     val prefs = repo.prefs
 
+    // Prehraj.to bez přihlášení nic nepustí → nejdřív přihlášení, pak rovnou přehrávač
+    val playPrehraj: (String, String) -> Unit = { url, title ->
+        val route = playerRoute(url, title)
+        if (prefs.loggedIn) nav.navigate(route)
+        else nav.navigate("login/${Source.PREHRAJ.name}?next=${Uri.encode(route)}")
+    }
+
     LaunchedEffect(pendingOpen) {
         val p = pendingOpen ?: return@LaunchedEffect
         if (p.first == OPEN_WATCH) nav.navigate("watch")
-        else nav.navigate(playerRoute(p.first, p.second))
+        else playPrehraj(p.first, p.second)
         onPendingHandled()
     }
 
@@ -156,7 +163,7 @@ fun App(repo: Repo, pendingOpen: Pair<String, String>?, onPendingHandled: () -> 
         if (v.source == Source.BOMBUJ) nav.navigate(detailRoute(v))
         else {
             prefs.addHistory(v) // celá položka i s náhledem
-            nav.navigate(playerRoute(v.url, v.title))
+            playPrehraj(v.url, v.title)
         }
     }
     val playBombuj: (Video) -> Unit = { v ->
@@ -223,16 +230,28 @@ fun App(repo: Repo, pendingOpen: Pair<String, String>?, onPendingHandled: () -> 
                 onBack = { nav.popBackStack() },
             )
         }
-        composable("login/{site}") { e ->
+        composable(
+            "login/{site}?next={next}",
+            arguments = listOf(
+                navArgument("site") { type = NavType.StringType },
+                navArgument("next") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { e ->
             val src = runCatching { Source.valueOf(e.arguments?.getString("site").orEmpty()) }.getOrDefault(Source.PREHRAJ)
-            LoginScreen(src) {
+            val next = e.arguments?.getString("next").orEmpty()
+            LoginScreen(
+                source = src,
+                reason = if (next.isNotEmpty()) "Prehraj.to pouští videa jen přihlášeným. Přihlas se a hned to spustím." else null,
+                onBack = { nav.popBackStack() },
+            ) {
                 if (src == Source.BOMBUJ) prefs.bombujLoggedIn = true else prefs.loggedIn = true
                 nav.popBackStack()
+                if (next.isNotEmpty()) nav.navigate(next)
             }
         }
         composable("watch") {
             WatchScreen(
-                onOpen = { v -> nav.navigate(playerRoute(v.url, v.title)) },
+                onOpen = { v -> playPrehraj(v.url, v.title) },
                 onBack = { nav.popBackStack() },
             )
         }

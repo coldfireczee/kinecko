@@ -23,6 +23,17 @@ data class BombujDetail(
     val genres: String?,
 )
 
+/** Epizoda seriálu z bombuje. */
+data class Episode(
+    val season: Int,
+    val number: Int,
+    val url: String,
+    /** jazyk z textu odkazu, např. „CZ“ nebo „EN + tit“ */
+    val lang: String?,
+) {
+    val code: String get() = "S%02dE%02d".format(season, number)
+}
+
 /**
  * Bombuj nemá API, čteme web. Parser stojí na tvaru URL, ne na CSS třídách:
  *  - film:   /online-film-{slug}       obálka /images/covers/all/{slug}.jpg
@@ -75,6 +86,41 @@ class BombujClient(context: Context) {
     /** Rozparsuje HTML našeptávače (z [cz.martin.kinecko.web.WebSearcher]). */
     fun parseSearchHtml(html: String, baseUrl: String): List<Video> =
         parseItems(Jsoup.parse(html, baseUrl), null)
+
+    /**
+     * Z odkazů nasbíraných na stránce seriálu vybere epizody tohoto seriálu.
+     * Na stránce jsou i „nejnovější epizody“ jiných seriálů, proto se odkazy seskupí
+     * podle názvu a vybere se skupina nejpodobnější seriálu (a s nejvíc epizodami).
+     */
+    fun parseEpisodes(links: List<Pair<String, String>>, seriesUrl: String): List<Episode> {
+        val seriesSlug = SERIAL_PATH.find(seriesUrl)?.groupValues?.get(1)?.lowercase().orEmpty()
+        val seriesBase = seriesSlug.replace(YEAR_IN_SLUG, "")
+
+        val groups = links.mapNotNull { (href, text) ->
+            val m = EPISODE_PATH.find(href) ?: return@mapNotNull null
+            val base = m.groupValues[1].lowercase()
+            val lang = Regex("""\d+x\d+\s*(.*)$""").find(text)?.groupValues?.get(1)?.trim()?.ifBlank { null }
+            base to Episode(m.groupValues[2].toInt(), m.groupValues[3].toInt(), href.substringBefore('#'), lang)
+        }.groupBy({ it.first }, { it.second })
+
+        fun similarity(base: String): Int {
+            val b = base.replace(YEAR_IN_SLUG, "")
+            return when {
+                base == seriesSlug -> 1000
+                b == seriesBase -> 900
+                base.startsWith(seriesBase) || seriesSlug.startsWith(b) -> 500
+                else -> base.commonPrefixWith(seriesSlug).length * 10
+            }
+        }
+
+        val best = groups.entries.maxByOrNull { (base, eps) -> similarity(base) + eps.size } ?: return emptyList()
+        // jedna cizí „nejnovější epizoda“ s nepodobným názvem není náš seriál
+        if (similarity(best.key) < 40 && best.value.size < 3) return emptyList()
+
+        return best.value
+            .distinctBy { it.season to it.number }
+            .sortedWith(compareBy({ it.season }, { it.number }))
+    }
 
     // ---------------------------------------------------------------------
 
@@ -160,6 +206,9 @@ class BombujClient(context: Context) {
     companion object {
         private val FILM_PATH = Regex("""/online-film-([a-z0-9][a-z0-9-]*)""", RegexOption.IGNORE_CASE)
         private val SERIAL_PATH = Regex("""/serial-([a-z0-9][a-z0-9-]*)""", RegexOption.IGNORE_CASE)
+        /** /serial/{nazev}-{serie}x{epizoda} */
+        const val EPISODE_JS_PATTERN = "/serial/[^/?#]+-\\d+x\\d+"
+        private val EPISODE_PATH = Regex("""/serial/([a-z0-9][a-z0-9-]*?)-(\d+)x(\d+)""", RegexOption.IGNORE_CASE)
         private val YEAR_IN_SLUG = Regex("""-((?:19|20)\d{2})$""")
         private val TITLE_WITH_YEAR = Regex("""^(.+?)\s*\(((?:19|20)\d{2})\)""")
         private val TRAILING_BADGES = Regex("""\s+((?:CZ|SK|EN|TIT|DAB)\b.*?)?\s*(\d{1,3}\s*%)?\s*$""")
