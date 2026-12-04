@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banner pro Android TV launcher (320×180): logo uprostřed, název doplní launcher -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#0B0C10" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#FF6B1A" android:pathData="M132,62h56a14,14 0,0 1,14 14v28a14,14 0,0 1,-14 14h-56a14,14 0,0 1,-14 -14v-28a14,14 0,0 1,14 -14z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M150,74 L178,90 L150,106 Z" />
+</vector>
